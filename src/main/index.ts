@@ -78,6 +78,8 @@ function createWindow(): void {
       .catch((err: Error) => console.error('[sync] startup failed:', err.message))
   })
 
+  mainWindow.on('closed', () => { mainWindow = null })
+
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
@@ -90,34 +92,55 @@ function createWindow(): void {
   }
 }
 
-// Register IPC handlers before app is ready
-registerAllHandlers()
-
-ipcMain.on('get:version', (event) => {
-  event.returnValue = app.getVersion()
-})
-
-app.whenReady().then(async () => {
-  electronApp.setAppUserModelId('com.henrique.vendas')
-  app.on('browser-window-created', (_, window) => {
-    optimizer.watchWindowShortcuts(window)
-  })
-
-  removeQuarentena()
-  createWindow()
-  setupAutoUpdater()
-
-  app.on('activate', function () {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
-})
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit()
+function showMainWindow(): void {
+  if (!mainWindow) {
+    createWindow()
+    return
   }
-})
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
 
-app.on('before-quit', () => {
-  closeDb()
-})
+// Only one copy of the app may run at a time: a second launch brings the open window to the
+// front and exits. Two copies would write to the same database and sync twice.
+// The dev build skips this so it can run next to the installed app.
+if (!is.dev && !app.requestSingleInstanceLock()) {
+  app.exit(0)
+} else {
+  app.on('second-instance', () => {
+    app.whenReady().then(showMainWindow)
+  })
+
+  // Register IPC handlers before app is ready
+  registerAllHandlers()
+
+  ipcMain.on('get:version', (event) => {
+    event.returnValue = app.getVersion()
+  })
+
+  app.whenReady().then(async () => {
+    electronApp.setAppUserModelId('com.henrique.vendas')
+    app.on('browser-window-created', (_, window) => {
+      optimizer.watchWindowShortcuts(window)
+    })
+
+    removeQuarentena()
+    createWindow()
+    setupAutoUpdater()
+
+    app.on('activate', function () {
+      if (!mainWindow) createWindow()
+    })
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit()
+    }
+  })
+
+  app.on('before-quit', () => {
+    closeDb()
+  })
+}

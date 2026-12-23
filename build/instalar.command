@@ -9,6 +9,22 @@ echo "========================================"
 echo "  Instalando Henrique Vendas..."
 echo "========================================"
 
+# Fecha o programa se estiver aberto: so um pode rodar por vez, e a versao
+# antiga aberta impediria a nova de abrir
+APP_PROC="Henrique Vendas.app/Contents/MacOS/"
+if pgrep -f "$APP_PROC" > /dev/null; then
+  echo "Fechando o programa aberto..."
+  pkill -TERM -f "$APP_PROC"
+  for _ in $(seq 1 20); do
+    pgrep -f "$APP_PROC" > /dev/null || break
+    sleep 0.5
+  done
+  if pgrep -f "$APP_PROC" > /dev/null; then
+    echo "Nao foi possivel fechar o programa. Feche o Henrique Vendas e rode o instalador de novo."
+    exit 1
+  fi
+fi
+
 # Remove versao antiga se existir
 if [ -d "$APP_DEST" ]; then
   echo "Removendo versao anterior..."
